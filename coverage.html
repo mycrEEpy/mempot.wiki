@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/mycreepy/mempot/mempot.go (92.9%)</option>
+				<option value="file0">github.com/mycreepy/mempot/mempot.go (100.0%)</option>
 				
 				</select>
 			</div>
@@ -176,7 +176,7 @@ func (c *Cache) Delete(key string) <span class="cov8" title="1">{
 
 // Cancel will cancel the default Context of the Cache which stops the cleanup ticker.
 // This only has an effect when the Cache has not been created with a custom context.
-func (c *Cache) Cancel() <span class="cov0" title="0">{
+func (c *Cache) Cancel() <span class="cov8" title="1">{
         c.cancel()
 }</span>
 
@@ -185,7 +185,7 @@ func (c *Cache) cleanup() <span class="cov8" title="1">{
 
         for </span><span class="cov8" title="1">{
                 select </span>{
-                case &lt;-c.ctx.Done():<span class="cov0" title="0">
+                case &lt;-c.ctx.Done():<span class="cov8" title="1">
                         ticker.Stop()
                         return</span>
                 case &lt;-ticker.C:<span class="cov8" title="1">
