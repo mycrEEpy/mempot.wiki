@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/mycreepy/mempot/mempot.go (0.0%)</option>
+				<option value="file0">github.com/mycreepy/mempot/mempot.go (92.9%)</option>
 				
 				</select>
 			</div>
@@ -99,7 +99,7 @@ type Item struct {
 type Option func(*Cache)
 
 // New create a new Cache instance.
-func New(opts ...Option) *Cache <span class="cov0" title="0">{
+func New(opts ...Option) *Cache <span class="cov8" title="1">{
         c := &amp;Cache{
                 data:            make(map[string]Item),
                 defaultTTL:      time.Minute * 15,
@@ -108,46 +108,46 @@ func New(opts ...Option) *Cache <span class="cov0" title="0">{
 
         c.ctx, c.cancel = context.WithCancel(context.Background())
 
-        for _, opt := range opts </span><span class="cov0" title="0">{
+        for _, opt := range opts </span><span class="cov8" title="1">{
                 opt(c)
         }</span>
 
-        <span class="cov0" title="0">go c.cleanup()
+        <span class="cov8" title="1">go c.cleanup()
 
         return c</span>
 }
 
 // WithDefaultTTL changes the default time-to-live for an Item in the Cache.
 // Default is 15m.
-func WithDefaultTTL(ttl time.Duration) Option <span class="cov0" title="0">{
-        return func(c *Cache) </span><span class="cov0" title="0">{
+func WithDefaultTTL(ttl time.Duration) Option <span class="cov8" title="1">{
+        return func(c *Cache) </span><span class="cov8" title="1">{
                 c.defaultTTL = ttl
         }</span>
 }
 
 // WithCleanupInterval changes the default interval at which expired Items are removed from the Cache.
 // Default is 5m.
-func WithCleanupInterval(interval time.Duration) Option <span class="cov0" title="0">{
-        return func(c *Cache) </span><span class="cov0" title="0">{
+func WithCleanupInterval(interval time.Duration) Option <span class="cov8" title="1">{
+        return func(c *Cache) </span><span class="cov8" title="1">{
                 c.cleanupInterval = interval
         }</span>
 }
 
 // WithContext adds a custom context for the Cache.
 // If the context is canceled, the cleanup ticker will stop.
-func WithContext(ctx context.Context) Option <span class="cov0" title="0">{
-        return func(c *Cache) </span><span class="cov0" title="0">{
+func WithContext(ctx context.Context) Option <span class="cov8" title="1">{
+        return func(c *Cache) </span><span class="cov8" title="1">{
                 c.ctx = ctx
         }</span>
 }
 
 // Set will add an Item to the Cache with the default time-to-live.
-func (c *Cache) Set(key string, value any) <span class="cov0" title="0">{
+func (c *Cache) Set(key string, value any) <span class="cov8" title="1">{
         c.SetWithTTL(key, value, c.defaultTTL)
 }</span>
 
 // SetWithTTL will add an Item to the Cache with the given time-to-live.
-func (c *Cache) SetWithTTL(key string, data any, ttl time.Duration) <span class="cov0" title="0">{
+func (c *Cache) SetWithTTL(key string, data any, ttl time.Duration) <span class="cov8" title="1">{
         c.mut.Lock()
         c.data[key] = Item{Data: data, TTL: time.Now().Add(ttl).Unix()}
         c.mut.Unlock()
@@ -155,20 +155,20 @@ func (c *Cache) SetWithTTL(key string, data any, ttl time.Duration) <span class=
 
 // Get returns an Item and true if the Item was found in the Cache and has not been expired.
 // An empty Item and false is returned when the Item was not found or has been expired.
-func (c *Cache) Get(key string) (Item, bool) <span class="cov0" title="0">{
+func (c *Cache) Get(key string) (Item, bool) <span class="cov8" title="1">{
         c.mut.RLock()
         item, ok := c.data[key]
         c.mut.RUnlock()
 
-        if time.Now().Unix() &gt; item.TTL </span><span class="cov0" title="0">{
+        if time.Now().Unix() &gt; item.TTL </span><span class="cov8" title="1">{
                 return Item{}, false
         }</span>
 
-        <span class="cov0" title="0">return item, ok</span>
+        <span class="cov8" title="1">return item, ok</span>
 }
 
 // Delete removes an Item from the Cache.
-func (c *Cache) Delete(key string) <span class="cov0" title="0">{
+func (c *Cache) Delete(key string) <span class="cov8" title="1">{
         c.mut.Lock()
         delete(c.data, key)
         c.mut.Unlock()
@@ -180,32 +180,32 @@ func (c *Cache) Cancel() <span class="cov0" title="0">{
         c.cancel()
 }</span>
 
-func (c *Cache) cleanup() <span class="cov0" title="0">{
+func (c *Cache) cleanup() <span class="cov8" title="1">{
         ticker := time.NewTicker(c.cleanupInterval)
 
-        for </span><span class="cov0" title="0">{
+        for </span><span class="cov8" title="1">{
                 select </span>{
                 case &lt;-c.ctx.Done():<span class="cov0" title="0">
                         ticker.Stop()
                         return</span>
-                case &lt;-ticker.C:<span class="cov0" title="0">
+                case &lt;-ticker.C:<span class="cov8" title="1">
                         now := time.Now().Unix()
 
                         toBeDeleted := make([]string, 0)
 
                         c.mut.RLock()
-                        for key, item := range c.data </span><span class="cov0" title="0">{
-                                if now &gt; item.TTL </span><span class="cov0" title="0">{
+                        for key, item := range c.data </span><span class="cov8" title="1">{
+                                if now &gt; item.TTL </span><span class="cov8" title="1">{
                                         toBeDeleted = append(toBeDeleted, key)
                                 }</span>
                         }
-                        <span class="cov0" title="0">c.mut.RUnlock()
+                        <span class="cov8" title="1">c.mut.RUnlock()
 
                         c.mut.Lock()
-                        for _, key := range toBeDeleted </span><span class="cov0" title="0">{
+                        for _, key := range toBeDeleted </span><span class="cov8" title="1">{
                                 delete(c.data, key)
                         }</span>
-                        <span class="cov0" title="0">c.mut.Unlock()</span>
+                        <span class="cov8" title="1">c.mut.Unlock()</span>
                 }
         }
 }
