@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/mycreepy/mempot/mempot.go (100.0%)</option>
+				<option value="file0">github.com/mycreepy/mempot/mempot.go (94.4%)</option>
 				
 				</select>
 			</div>
@@ -73,6 +73,7 @@
 
 import (
         "context"
+        "fmt"
         "sync"
         "time"
 )
@@ -94,6 +95,11 @@ type Item struct {
         Data any
         TTL  int64
 }
+
+// Expired returns true if the data of the Item has expired.
+func (i *Item) Expired() bool <span class="cov8" title="1">{
+        return time.Now().Unix() &gt; i.TTL
+}</span>
 
 // Option can alter the behavior of a Cache.
 type Option func(*Cache)
@@ -160,11 +166,38 @@ func (c *Cache) Get(key string) (Item, bool) <span class="cov8" title="1">{
         item, ok := c.data[key]
         c.mut.RUnlock()
 
-        if time.Now().Unix() &gt; item.TTL </span><span class="cov8" title="1">{
+        if item.Expired() </span><span class="cov8" title="1">{
                 return Item{}, false
         }</span>
 
         <span class="cov8" title="1">return item, ok</span>
+}
+
+// QueryFunc is a function to retrieve data which will be put into the Cache.
+type QueryFunc func(key string) (any, error)
+
+// Remember tries to get the Item from the Cache, if the Item is not found or expired QueryFunc is called
+// to retrieve the data from source and put it into the Cache.
+func (c *Cache) Remember(key string, query QueryFunc) (Item, error) <span class="cov0" title="0">{
+        return c.RememberWithTTL(key, query, c.defaultTTL)
+}</span>
+
+// RememberWithTTL tries to get the Item from the Cache, if the Item is not found or expired QueryFunc is called
+// to retrieve the data from source and put it into the Cache with the given time-to-live.
+func (c *Cache) RememberWithTTL(key string, query QueryFunc, ttl time.Duration) (Item, error) <span class="cov8" title="1">{
+        item, ok := c.Get(key)
+        if ok </span><span class="cov0" title="0">{
+                return item, nil
+        }</span>
+
+        <span class="cov8" title="1">data, err := query(key)
+        if err != nil </span><span class="cov0" title="0">{
+                return Item{}, fmt.Errorf("failed to query data: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">c.SetWithTTL(key, data, ttl)
+
+        return Item{Data: data, TTL: time.Now().Add(c.defaultTTL).Unix()}, nil</span>
 }
 
 // Delete removes an Item from the Cache.
@@ -174,8 +207,8 @@ func (c *Cache) Delete(key string) <span class="cov8" title="1">{
         c.mut.Unlock()
 }</span>
 
-// DeleteAll removes all Items from the Cache.
-func (c *Cache) DeleteAll() <span class="cov8" title="1">{
+// Reset removes all Items from the Cache.
+func (c *Cache) Reset() <span class="cov8" title="1">{
         c.mut.Lock()
         c.data = make(map[string]Item)
         c.mut.Unlock()
@@ -196,13 +229,11 @@ func (c *Cache) cleanup() <span class="cov8" title="1">{
                         ticker.Stop()
                         return</span>
                 case &lt;-ticker.C:<span class="cov8" title="1">
-                        now := time.Now().Unix()
-
                         toBeDeleted := make([]string, 0)
 
                         c.mut.RLock()
                         for key, item := range c.data </span><span class="cov8" title="1">{
-                                if now &gt; item.TTL </span><span class="cov8" title="1">{
+                                if item.Expired() </span><span class="cov8" title="1">{
                                         toBeDeleted = append(toBeDeleted, key)
                                 }</span>
                         }
