@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/mycreepy/mempot/mempot.go (98.1%)</option>
+				<option value="file0">github.com/mycreepy/mempot/mempot.go (97.9%)</option>
 				
 				</select>
 			</div>
@@ -80,11 +80,9 @@ import (
 
 // Config allows to alter the configuration of a Cache.
 //
-// Context is by default an empty background context.
 // DefaultTTL is by default 15 minutes.
 // CleanupInterval is by default 5 minutes.
 type Config struct {
-        Context         context.Context
         DefaultTTL      time.Duration
         CleanupInterval time.Duration
 }
@@ -94,11 +92,9 @@ type Cache[K comparable, T any] struct {
         mut  sync.RWMutex
         data map[K]Item[T]
 
+        ctx             context.Context
         defaultTTL      time.Duration
         cleanupInterval time.Duration
-
-        ctx    context.Context
-        cancel context.CancelFunc
 }
 
 // Item is a unit of typed data which can be cached and has an expiration as Unix epoch.
@@ -113,20 +109,15 @@ func (i *Item[T]) Expired() bool <span class="cov8" title="1">{
 }</span>
 
 // NewCache create a new Cache instance with K as key and T as data.
-func NewCache[K comparable, T any](cfg Config) *Cache[K, T] <span class="cov8" title="1">{
+func NewCache[K comparable, T any](ctx context.Context, cfg Config) *Cache[K, T] <span class="cov8" title="1">{
         c := &amp;Cache[K, T]{
                 data:            make(map[K]Item[T]),
+                ctx:             ctx,
                 defaultTTL:      time.Minute * 15,
                 cleanupInterval: time.Minute * 5,
         }
 
-        c.ctx, c.cancel = context.WithCancel(context.Background())
-
-        if cfg.Context != nil </span><span class="cov8" title="1">{
-                c.ctx = cfg.Context
-        }</span>
-
-        <span class="cov8" title="1">if cfg.DefaultTTL &gt; 0 </span><span class="cov8" title="1">{
+        if cfg.DefaultTTL &gt; 0 </span><span class="cov8" title="1">{
                 c.defaultTTL = cfg.DefaultTTL
         }</span>
 
@@ -204,12 +195,6 @@ func (c *Cache[K, T]) Reset() <span class="cov8" title="1">{
         c.mut.Lock()
         c.data = make(map[K]Item[T])
         c.mut.Unlock()
-}</span>
-
-// Cancel will cancel the default Context of the Cache which stops the cleanup ticker.
-// This only has an effect when the Cache has not been created with a custom context.
-func (c *Cache[K, T]) Cancel() <span class="cov8" title="1">{
-        c.cancel()
 }</span>
 
 func (c *Cache[K, T]) cleanup() <span class="cov8" title="1">{
