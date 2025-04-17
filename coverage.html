@@ -78,6 +78,12 @@ import (
         "time"
 )
 
+// DefaultConfig contains all default values for a Cache.
+var DefaultConfig = Config{
+        DefaultTTL:      time.Minute * 15,
+        CleanupInterval: time.Minute * 5,
+}
+
 // Config allows to alter the configuration of a Cache.
 //
 // DefaultTTL is by default 15 minutes.
@@ -92,9 +98,8 @@ type Cache[K comparable, T any] struct {
         mut  sync.RWMutex
         data map[K]Item[T]
 
-        ctx             context.Context
-        defaultTTL      time.Duration
-        cleanupInterval time.Duration
+        ctx context.Context
+        cfg Config
 }
 
 // Item is a unit of typed data which can be cached and has an expiration as Unix epoch.
@@ -112,18 +117,17 @@ func (i *Item[T]) Expired() bool <span class="cov8" title="1">{
 // If the context is canceled, the Cache will stop the cleanup goroutine.
 func NewCache[K comparable, T any](ctx context.Context, cfg Config) *Cache[K, T] <span class="cov8" title="1">{
         c := &amp;Cache[K, T]{
-                data:            make(map[K]Item[T]),
-                ctx:             ctx,
-                defaultTTL:      time.Minute * 15,
-                cleanupInterval: time.Minute * 5,
+                data: make(map[K]Item[T]),
+                ctx:  ctx,
+                cfg:  DefaultConfig,
         }
 
         if cfg.DefaultTTL &gt; 0 </span><span class="cov8" title="1">{
-                c.defaultTTL = cfg.DefaultTTL
+                c.cfg.DefaultTTL = cfg.DefaultTTL
         }</span>
 
         <span class="cov8" title="1">if cfg.CleanupInterval &gt; 0 </span><span class="cov8" title="1">{
-                c.cleanupInterval = cfg.CleanupInterval
+                c.cfg.CleanupInterval = cfg.CleanupInterval
         }</span>
 
         <span class="cov8" title="1">go c.cleanup()
@@ -133,7 +137,7 @@ func NewCache[K comparable, T any](ctx context.Context, cfg Config) *Cache[K, T]
 
 // Set will add an Item to the Cache with the default time-to-live.
 func (c *Cache[K, T]) Set(key K, value T) <span class="cov8" title="1">{
-        c.SetWithTTL(key, value, c.defaultTTL)
+        c.SetWithTTL(key, value, c.cfg.DefaultTTL)
 }</span>
 
 // SetWithTTL will add an Item to the Cache with the given time-to-live.
@@ -163,7 +167,7 @@ type QueryFunc[K comparable, T any] func(key K) (T, error)
 // Remember tries to get the Item from the Cache, if the Item is not found or expired QueryFunc is called
 // to retrieve the data from source and put it into the Cache.
 func (c *Cache[K, T]) Remember(key K, query QueryFunc[K, T]) (Item[T], error) <span class="cov8" title="1">{
-        return c.RememberWithTTL(key, query, c.defaultTTL)
+        return c.RememberWithTTL(key, query, c.cfg.DefaultTTL)
 }</span>
 
 // RememberWithTTL tries to get the Item from the Cache, if the Item is not found or expired QueryFunc is called
@@ -181,7 +185,7 @@ func (c *Cache[K, T]) RememberWithTTL(key K, query QueryFunc[K, T], ttl time.Dur
 
         <span class="cov8" title="1">c.SetWithTTL(key, data, ttl)
 
-        return Item[T]{Data: data, TTL: time.Now().Add(c.defaultTTL).Unix()}, nil</span>
+        return Item[T]{Data: data, TTL: time.Now().Add(c.cfg.DefaultTTL).Unix()}, nil</span>
 }
 
 // Delete removes an Item from the Cache.
@@ -199,7 +203,7 @@ func (c *Cache[K, T]) Reset() <span class="cov8" title="1">{
 }</span>
 
 func (c *Cache[K, T]) cleanup() <span class="cov8" title="1">{
-        ticker := time.NewTicker(c.cleanupInterval)
+        ticker := time.NewTicker(c.cfg.CleanupInterval)
 
         for </span><span class="cov8" title="1">{
                 select </span>{
