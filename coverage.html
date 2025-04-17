@@ -78,10 +78,21 @@ import (
         "time"
 )
 
+// Config allows to alter the configuration of a Cache.
+//
+// Context is by default an empty background context.
+// DefaultTTL is by default 15 minutes.
+// CleanupInterval is by default 5 minutes.
+type Config struct {
+        Context         context.Context
+        DefaultTTL      time.Duration
+        CleanupInterval time.Duration
+}
+
 // Cache holds the data you want to cache in memory.
-type Cache struct {
+type Cache[K comparable, T any] struct {
         mut  sync.RWMutex
-        data map[string]Item
+        data map[K]Item[T]
 
         defaultTTL      time.Duration
         cleanupInterval time.Duration
@@ -90,32 +101,37 @@ type Cache struct {
         cancel context.CancelFunc
 }
 
-// Item is a unit of data which can be cached and has an expiration as Unix epoch.
-type Item struct {
-        Data any
+// Item is a unit of typed data which can be cached and has an expiration as Unix epoch.
+type Item[T any] struct {
+        Data T
         TTL  int64
 }
 
 // Expired returns true if the data of the Item has expired.
-func (i *Item) Expired() bool <span class="cov8" title="1">{
+func (i *Item[T]) Expired() bool <span class="cov8" title="1">{
         return time.Now().Unix() &gt; i.TTL
 }</span>
 
-// Option can alter the behavior of a Cache.
-type Option func(*Cache)
-
-// New create a new Cache instance.
-func New(opts ...Option) *Cache <span class="cov8" title="1">{
-        c := &amp;Cache{
-                data:            make(map[string]Item),
+// NewCache create a new Cache instance with K as key and T as data.
+func NewCache[K comparable, T any](cfg Config) *Cache[K, T] <span class="cov8" title="1">{
+        c := &amp;Cache[K, T]{
+                data:            make(map[K]Item[T]),
                 defaultTTL:      time.Minute * 15,
                 cleanupInterval: time.Minute * 5,
         }
 
         c.ctx, c.cancel = context.WithCancel(context.Background())
 
-        for _, opt := range opts </span><span class="cov8" title="1">{
-                opt(c)
+        if cfg.Context != nil </span><span class="cov8" title="1">{
+                c.ctx = cfg.Context
+        }</span>
+
+        <span class="cov8" title="1">if cfg.DefaultTTL &gt; 0 </span><span class="cov8" title="1">{
+                c.defaultTTL = cfg.DefaultTTL
+        }</span>
+
+        <span class="cov8" title="1">if cfg.CleanupInterval &gt; 0 </span><span class="cov8" title="1">{
+                c.cleanupInterval = cfg.CleanupInterval
         }</span>
 
         <span class="cov8" title="1">go c.cleanup()
@@ -123,68 +139,44 @@ func New(opts ...Option) *Cache <span class="cov8" title="1">{
         return c</span>
 }
 
-// WithDefaultTTL changes the default time-to-live for an Item in the Cache.
-// Default is 15m.
-func WithDefaultTTL(ttl time.Duration) Option <span class="cov8" title="1">{
-        return func(c *Cache) </span><span class="cov8" title="1">{
-                c.defaultTTL = ttl
-        }</span>
-}
-
-// WithCleanupInterval changes the default interval at which expired Items are removed from the Cache.
-// Default is 5m.
-func WithCleanupInterval(interval time.Duration) Option <span class="cov8" title="1">{
-        return func(c *Cache) </span><span class="cov8" title="1">{
-                c.cleanupInterval = interval
-        }</span>
-}
-
-// WithContext adds a custom context for the Cache.
-// If the context is canceled, the cleanup ticker will stop.
-func WithContext(ctx context.Context) Option <span class="cov8" title="1">{
-        return func(c *Cache) </span><span class="cov8" title="1">{
-                c.ctx = ctx
-        }</span>
-}
-
 // Set will add an Item to the Cache with the default time-to-live.
-func (c *Cache) Set(key string, value any) <span class="cov8" title="1">{
+func (c *Cache[K, T]) Set(key K, value T) <span class="cov8" title="1">{
         c.SetWithTTL(key, value, c.defaultTTL)
 }</span>
 
 // SetWithTTL will add an Item to the Cache with the given time-to-live.
-func (c *Cache) SetWithTTL(key string, data any, ttl time.Duration) <span class="cov8" title="1">{
+func (c *Cache[K, T]) SetWithTTL(key K, data T, ttl time.Duration) <span class="cov8" title="1">{
         c.mut.Lock()
-        c.data[key] = Item{Data: data, TTL: time.Now().Add(ttl).Unix()}
+        c.data[key] = Item[T]{Data: data, TTL: time.Now().Add(ttl).Unix()}
         c.mut.Unlock()
 }</span>
 
 // Get returns an Item and true if the Item was found in the Cache and has not been expired.
 // An empty Item and false is returned when the Item was not found or has been expired.
-func (c *Cache) Get(key string) (Item, bool) <span class="cov8" title="1">{
+func (c *Cache[K, T]) Get(key K) (Item[T], bool) <span class="cov8" title="1">{
         c.mut.RLock()
         item, ok := c.data[key]
         c.mut.RUnlock()
 
         if item.Expired() </span><span class="cov8" title="1">{
-                return Item{}, false
+                return Item[T]{}, false
         }</span>
 
         <span class="cov8" title="1">return item, ok</span>
 }
 
 // QueryFunc is a function to retrieve data which will be put into the Cache.
-type QueryFunc func(key string) (any, error)
+type QueryFunc[K comparable, T any] func(key K) (T, error)
 
 // Remember tries to get the Item from the Cache, if the Item is not found or expired QueryFunc is called
 // to retrieve the data from source and put it into the Cache.
-func (c *Cache) Remember(key string, query QueryFunc) (Item, error) <span class="cov8" title="1">{
+func (c *Cache[K, T]) Remember(key K, query QueryFunc[K, T]) (Item[T], error) <span class="cov8" title="1">{
         return c.RememberWithTTL(key, query, c.defaultTTL)
 }</span>
 
 // RememberWithTTL tries to get the Item from the Cache, if the Item is not found or expired QueryFunc is called
 // to retrieve the data from source and put it into the Cache with the given time-to-live.
-func (c *Cache) RememberWithTTL(key string, query QueryFunc, ttl time.Duration) (Item, error) <span class="cov8" title="1">{
+func (c *Cache[K, T]) RememberWithTTL(key K, query QueryFunc[K, T], ttl time.Duration) (Item[T], error) <span class="cov8" title="1">{
         item, ok := c.Get(key)
         if ok </span><span class="cov0" title="0">{
                 return item, nil
@@ -192,35 +184,35 @@ func (c *Cache) RememberWithTTL(key string, query QueryFunc, ttl time.Duration) 
 
         <span class="cov8" title="1">data, err := query(key)
         if err != nil </span><span class="cov8" title="1">{
-                return Item{}, fmt.Errorf("failed to query data: %w", err)
+                return Item[T]{}, fmt.Errorf("failed to query data: %w", err)
         }</span>
 
         <span class="cov8" title="1">c.SetWithTTL(key, data, ttl)
 
-        return Item{Data: data, TTL: time.Now().Add(c.defaultTTL).Unix()}, nil</span>
+        return Item[T]{Data: data, TTL: time.Now().Add(c.defaultTTL).Unix()}, nil</span>
 }
 
 // Delete removes an Item from the Cache.
-func (c *Cache) Delete(key string) <span class="cov8" title="1">{
+func (c *Cache[K, T]) Delete(key K) <span class="cov8" title="1">{
         c.mut.Lock()
         delete(c.data, key)
         c.mut.Unlock()
 }</span>
 
 // Reset removes all Items from the Cache.
-func (c *Cache) Reset() <span class="cov8" title="1">{
+func (c *Cache[K, T]) Reset() <span class="cov8" title="1">{
         c.mut.Lock()
-        c.data = make(map[string]Item)
+        c.data = make(map[K]Item[T])
         c.mut.Unlock()
 }</span>
 
 // Cancel will cancel the default Context of the Cache which stops the cleanup ticker.
 // This only has an effect when the Cache has not been created with a custom context.
-func (c *Cache) Cancel() <span class="cov8" title="1">{
+func (c *Cache[K, T]) Cancel() <span class="cov8" title="1">{
         c.cancel()
 }</span>
 
-func (c *Cache) cleanup() <span class="cov8" title="1">{
+func (c *Cache[K, T]) cleanup() <span class="cov8" title="1">{
         ticker := time.NewTicker(c.cleanupInterval)
 
         for </span><span class="cov8" title="1">{
@@ -229,7 +221,7 @@ func (c *Cache) cleanup() <span class="cov8" title="1">{
                         ticker.Stop()
                         return</span>
                 case &lt;-ticker.C:<span class="cov8" title="1">
-                        toBeDeleted := make([]string, 0)
+                        toBeDeleted := make([]K, 0)
 
                         c.mut.RLock()
                         for key, item := range c.data </span><span class="cov8" title="1">{
