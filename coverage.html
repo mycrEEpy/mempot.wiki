@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/mycreepy/mempot/mempot.go (94.4%)</option>
+				<option value="file0">github.com/mycreepy/mempot/mempot.go (100.0%)</option>
 				
 				</select>
 			</div>
@@ -124,7 +124,7 @@ func (i *Item[T]) Expired() bool <span class="cov8" title="1">{
 }
 
 func newItem[T any](data T, ttl time.Duration) Item[T] <span class="cov8" title="1">{
-        if ttl == 0 </span><span class="cov0" title="0">{
+        if ttl == 0 </span><span class="cov8" title="1">{
                 return Item[T]{Data: data, TTL: 0}
         }</span>
 
@@ -174,7 +174,7 @@ func (c *Cache[K, T]) Get(key K) (Item[T], bool) <span class="cov8" title="1">{
         item, ok := c.data[key]
         c.mut.RUnlock()
 
-        if item.Expired() </span><span class="cov0" title="0">{
+        if item.Expired() </span><span class="cov8" title="1">{
                 return Item[T]{}, false
         }</span>
 
@@ -194,7 +194,7 @@ func (c *Cache[K, T]) Remember(key K, query QueryFunc[K, T]) (Item[T], error) <s
 // to retrieve the data from source and put it into the Cache with the given time-to-live.
 func (c *Cache[K, T]) RememberWithTTL(key K, query QueryFunc[K, T], ttl time.Duration) (Item[T], error) <span class="cov8" title="1">{
         item, ok := c.Get(key)
-        if ok </span><span class="cov0" title="0">{
+        if ok </span><span class="cov8" title="1">{
                 return item, nil
         }</span>
 
