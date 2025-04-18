@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/mycreepy/mempot/mempot.go (97.9%)</option>
+				<option value="file0">github.com/mycreepy/mempot/mempot.go (94.4%)</option>
 				
 				</select>
 			</div>
@@ -85,11 +85,17 @@ var DefaultConfig = Config{
 }
 
 // Config allows to alter the configuration of a Cache.
-//
-// DefaultTTL is by default 15 minutes.
-// CleanupInterval is by default 5 minutes.
 type Config struct {
-        DefaultTTL      time.Duration
+        // DefaultTTL is used by Cache.Set for the Item.TTL.
+        // If set to 0, the Item will not expire.
+        //
+        // Default: 15m
+        DefaultTTL time.Duration
+
+        // CleanupInterval is used for the Ticker in the cleanup goroutine.
+        // If set to 0, no cleanup goroutine will be created.
+        //
+        // Default: 5m
         CleanupInterval time.Duration
 }
 
@@ -110,8 +116,20 @@ type Item[T any] struct {
 
 // Expired returns true if the data of the Item has expired.
 func (i *Item[T]) Expired() bool <span class="cov8" title="1">{
-        return time.Now().Unix() &gt; i.TTL
-}</span>
+        if i.TTL == 0 </span><span class="cov8" title="1">{
+                return false
+        }</span>
+
+        <span class="cov8" title="1">return time.Now().Unix() &gt; i.TTL</span>
+}
+
+func newItem[T any](data T, ttl time.Duration) Item[T] <span class="cov8" title="1">{
+        if ttl == 0 </span><span class="cov0" title="0">{
+                return Item[T]{Data: data, TTL: 0}
+        }</span>
+
+        <span class="cov8" title="1">return Item[T]{Data: data, TTL: time.Now().Add(ttl).Unix()}</span>
+}
 
 // NewCache create a new Cache instance with K as key and T as data.
 // If the context is canceled, the Cache will stop the cleanup goroutine.
@@ -130,9 +148,11 @@ func NewCache[K comparable, T any](ctx context.Context, cfg Config) *Cache[K, T]
                 c.cfg.CleanupInterval = cfg.CleanupInterval
         }</span>
 
-        <span class="cov8" title="1">go c.cleanup()
+        <span class="cov8" title="1">if c.cfg.CleanupInterval &gt; 0 </span><span class="cov8" title="1">{
+                go c.cleanup()
+        }</span>
 
-        return c</span>
+        <span class="cov8" title="1">return c</span>
 }
 
 // Set will add an Item to the Cache with the default time-to-live.
@@ -143,7 +163,7 @@ func (c *Cache[K, T]) Set(key K, value T) <span class="cov8" title="1">{
 // SetWithTTL will add an Item to the Cache with the given time-to-live.
 func (c *Cache[K, T]) SetWithTTL(key K, data T, ttl time.Duration) <span class="cov8" title="1">{
         c.mut.Lock()
-        c.data[key] = Item[T]{Data: data, TTL: time.Now().Add(ttl).Unix()}
+        c.data[key] = newItem(data, ttl)
         c.mut.Unlock()
 }</span>
 
@@ -154,7 +174,7 @@ func (c *Cache[K, T]) Get(key K) (Item[T], bool) <span class="cov8" title="1">{
         item, ok := c.data[key]
         c.mut.RUnlock()
 
-        if item.Expired() </span><span class="cov8" title="1">{
+        if item.Expired() </span><span class="cov0" title="0">{
                 return Item[T]{}, false
         }</span>
 
@@ -185,7 +205,7 @@ func (c *Cache[K, T]) RememberWithTTL(key K, query QueryFunc[K, T], ttl time.Dur
 
         <span class="cov8" title="1">c.SetWithTTL(key, data, ttl)
 
-        return Item[T]{Data: data, TTL: time.Now().Add(c.cfg.DefaultTTL).Unix()}, nil</span>
+        return newItem(data, ttl), nil</span>
 }
 
 // Delete removes an Item from the Cache.
