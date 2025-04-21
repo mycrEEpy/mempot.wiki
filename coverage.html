@@ -108,10 +108,14 @@ type Cache[K comparable, T any] struct {
         cfg Config
 }
 
-// Item is a unit of typed data which can be cached and has an expiration as Unix epoch.
+// Item is a unit of typed data which can be cached and has an expiration as Unix time in milliseconds.
 type Item[T any] struct {
+        // Data holds the assigned data of the Item.
         Data T
-        TTL  int64
+
+        // TTL is the expiration time as Unix time in milliseconds.
+        // If set to 0, the Item will not expire.
+        TTL int64
 }
 
 // Expired returns true if the data of the Item has expired.
@@ -120,7 +124,7 @@ func (i *Item[T]) Expired() bool <span class="cov8" title="1">{
                 return false
         }</span>
 
-        <span class="cov8" title="1">return time.Now().Unix() &gt; i.TTL</span>
+        <span class="cov8" title="1">return time.Now().UnixMilli() &gt; i.TTL</span>
 }
 
 func newItem[T any](data T, ttl time.Duration) Item[T] <span class="cov8" title="1">{
@@ -128,7 +132,7 @@ func newItem[T any](data T, ttl time.Duration) Item[T] <span class="cov8" title=
                 return Item[T]{Data: data, TTL: 0}
         }</span>
 
-        <span class="cov8" title="1">return Item[T]{Data: data, TTL: time.Now().Add(ttl).Unix()}</span>
+        <span class="cov8" title="1">return Item[T]{Data: data, TTL: time.Now().Add(ttl).UnixMilli()}</span>
 }
 
 // NewCache create a new Cache instance with K as key and T as data.
