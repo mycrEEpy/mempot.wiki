@@ -82,6 +82,7 @@ import (
 var DefaultConfig = Config{
         DefaultTTL:      time.Minute * 15,
         CleanupInterval: time.Minute * 5,
+        MaxItems:        2500,
 }
 
 // Config allows to alter the configuration of a Cache.
@@ -97,6 +98,12 @@ type Config struct {
         //
         // Default: 5m
         CleanupInterval time.Duration
+
+        // MaxItems is used to configure how many Items the Cache can hold.
+        // If set to 0, no limit is applied.
+        //
+        // Default: 2500
+        MaxItems int
 }
 
 // Cache holds the data you want to cache in memory.
@@ -144,7 +151,11 @@ func NewCache[K comparable, T any](ctx context.Context, cfg Config) *Cache[K, T]
                 cfg:  DefaultConfig,
         }
 
-        if cfg.DefaultTTL &gt; 0 </span><span class="cov8" title="1">{
+        if cfg.MaxItems &gt; 0 </span><span class="cov8" title="1">{
+                c.cfg.MaxItems = cfg.MaxItems
+        }</span>
+
+        <span class="cov8" title="1">if cfg.DefaultTTL &gt; 0 </span><span class="cov8" title="1">{
                 c.cfg.DefaultTTL = cfg.DefaultTTL
         }</span>
 
@@ -166,10 +177,19 @@ func (c *Cache[K, T]) Set(key K, value T) <span class="cov8" title="1">{
 
 // SetWithTTL will add an Item to the Cache with the given time-to-live.
 func (c *Cache[K, T]) SetWithTTL(key K, data T, ttl time.Duration) <span class="cov8" title="1">{
-        c.mut.Lock()
+        if c.cfg.MaxItems &gt; 0 &amp;&amp; len(c.data) &gt;= c.cfg.MaxItems </span><span class="cov8" title="1">{
+                c.mut.Lock()
+                for k := range c.data </span><span class="cov8" title="1">{
+                        delete(c.data, k)
+                        break</span>
+                }
+                <span class="cov8" title="1">c.mut.Unlock()</span>
+        }
+
+        <span class="cov8" title="1">c.mut.Lock()
         c.data[key] = newItem(data, ttl)
-        c.mut.Unlock()
-}</span>
+        c.mut.Unlock()</span>
+}
 
 // Get returns an Item and true if the Item was found in the Cache and has not been expired.
 // An empty Item and false is returned when the Item was not found or has been expired.
@@ -224,6 +244,15 @@ func (c *Cache[K, T]) Reset() <span class="cov8" title="1">{
         c.mut.Lock()
         c.data = make(map[K]Item[T])
         c.mut.Unlock()
+}</span>
+
+// Len returns the number of Items currently stored in the Cache.
+// Expired Items that have not yet been cleaned up are included in the count.
+func (c *Cache[K, T]) Len() int <span class="cov8" title="1">{
+        c.mut.RLock()
+        defer c.mut.RUnlock()
+
+        return len(c.data)
 }</span>
 
 func (c *Cache[K, T]) cleanup() <span class="cov8" title="1">{
